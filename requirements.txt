@@ -1,0 +1,10 @@
+huggingface_hub>=0.27,<2
+fastapi
+uvicorn
+python-multipart
+pydantic
+pandas
+numpy
+scikit-learn
+joblib
+torch
