@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-DB_PATH = "data/ids.db"
+DB_PATH = str(Path(__file__).parent / "data" / "ids.db")
 
 
 def get_conn():
@@ -105,5 +105,21 @@ def get_alerts(severity=None, limit=50):
 def mark_alert_read(alert_id):
     conn = get_conn()
     conn.execute("UPDATE alerts SET status='read' WHERE id=?", (alert_id,))
+    conn.commit()
+    conn.close()
+
+
+def insert_many(rows, source_file):
+    """rows = liste de (label, attack_type, probability)"""
+    now = datetime.now().isoformat(timespec="seconds")
+    conn = get_conn()
+    for label, attack_type, proba in rows:
+        cur = conn.execute(
+            "INSERT INTO detections(date,label,attack_type,probability,source_file) VALUES(?,?,?,?,?)",
+            (now, label, attack_type, proba, source_file))
+        if label == "ATTACK":
+            conn.execute(
+                "INSERT INTO alerts(detection_id,severity,date) VALUES(?,?,?)",
+                (cur.lastrowid, severity_from_proba(proba or 0), now))
     conn.commit()
     conn.close()
