@@ -3,7 +3,8 @@ import io
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from backend.database import fetch_history, fetch_statistics, init_db, log_prediction
+from backend import history_db
+from backend.history_routes import router as history_router
 from backend.model_loader import load_artifacts
 from backend.prediction import predict_batch, predict_flow
 from backend.schemas import BatchFlowsRequest, FlowFeaturesRequest, PredictionResponse
@@ -28,7 +29,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(history_router)
 
+
+def save_results(results, source):
+    """Enregistre les prédictions dans detections (+ alertes pour les attaques)."""
+    rows = [
+        ("ATTACK" if r["alert"] else "NORMAL",
+         r["attack_type"] if r["alert"] else None,
+         r["confidence"])
+        for r in results
+    ]
+    history_db.insert_many(rows, source)
 
 @app.get("/health")
 def health():

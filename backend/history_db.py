@@ -19,9 +19,6 @@ SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 UNKNOWN_TYPE = "Unknown"
 
 
-# --------------------------------------------------------------------------
-# Connexion
-# --------------------------------------------------------------------------
 def get_conn():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
@@ -33,7 +30,6 @@ def get_conn():
 
 @contextmanager
 def db():
-    """Ouvre une connexion, commit si tout va bien, rollback sinon, ferme toujours."""
     conn = get_conn()
     try:
         yield conn
@@ -71,9 +67,6 @@ def init_db():
         """)
 
 
-# --------------------------------------------------------------------------
-# Règles métier
-# --------------------------------------------------------------------------
 def severity_from_proba(p):
     p = p or 0
     if p >= 0.95:
@@ -90,7 +83,6 @@ def _now():
 
 
 def _normalize(label, attack_type, probability):
-    """Uniformise les valeurs avant insertion."""
     label = str(label or "").strip().upper()
     if label not in ("NORMAL", "ATTACK"):
         label = "ATTACK" if label and label != "NORMAL" else "NORMAL"
@@ -105,9 +97,6 @@ def _normalize(label, attack_type, probability):
     return label, attack_type, probability
 
 
-# --------------------------------------------------------------------------
-# Écriture
-# --------------------------------------------------------------------------
 def _insert_one(conn, label, attack_type, probability, source_file, now):
     label, attack_type, probability = _normalize(label, attack_type, probability)
     cur = conn.execute(
@@ -125,16 +114,11 @@ def _insert_one(conn, label, attack_type, probability, source_file, now):
 
 
 def insert_detection(label, attack_type, probability, source_file):
-    """Insère un flux (et son alerte si ATTACK). Retourne l'id de la détection."""
     with db() as conn:
         return _insert_one(conn, label, attack_type, probability, source_file, _now())
 
 
 def insert_many(rows, source_file):
-    """
-    Insère une liste de flux en une seule transaction.
-    rows = iterable de (label, attack_type, probability). Retourne le nombre inséré.
-    """
     now = _now()
     n = 0
     with db() as conn:
@@ -144,9 +128,6 @@ def insert_many(rows, source_file):
     return n
 
 
-# --------------------------------------------------------------------------
-# Lecture : historique
-# --------------------------------------------------------------------------
 def get_detections(attack_type=None, label=None, date_from=None, date_to=None,
                    page=1, per_page=20):
     page = max(1, int(page or 1))
@@ -163,7 +144,6 @@ def get_detections(attack_type=None, label=None, date_from=None, date_to=None,
         where.append("date >= ?")
         params.append(date_from)
     if date_to:
-        # inclut toute la journée de date_to (format AAAA-MM-JJ)
         where.append("date <= ?")
         params.append(date_to if "T" in date_to else date_to + "T23:59:59")
     w = ("WHERE " + " AND ".join(where)) if where else ""
@@ -177,9 +157,6 @@ def get_detections(attack_type=None, label=None, date_from=None, date_to=None,
     return [dict(r) for r in rows], total
 
 
-# --------------------------------------------------------------------------
-# Lecture : statistiques (dashboard)
-# --------------------------------------------------------------------------
 def get_stats():
     with db() as conn:
         total = conn.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
@@ -207,9 +184,6 @@ def get_stats():
     }
 
 
-# --------------------------------------------------------------------------
-# Alertes
-# --------------------------------------------------------------------------
 def get_alerts(severity=None, limit=50, status=None):
     limit = min(500, max(1, int(limit or 50)))
     q = ("SELECT a.*, d.attack_type, d.probability, d.source_file "
