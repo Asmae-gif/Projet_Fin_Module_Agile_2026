@@ -20,6 +20,7 @@ def predict_flow(features: list[float], artifacts, threshold: float = 0.5) -> di
                 "status": "BENIGN",
                 "attack_type": "BENIGN",
                 "confidence": round(float(bin_probs[0].item()), 4),
+                "attack_probability": round(attack_prob, 4),
                 "alert": False,
             }
 
@@ -31,6 +32,7 @@ def predict_flow(features: list[float], artifacts, threshold: float = 0.5) -> di
             "status": "ATTACK",
             "attack_type": attack_name,
             "confidence": round(float(att_probs[pred_idx].item()), 4),
+            "attack_probability": round(attack_prob, 4),
             "alert": True,
         }
 
