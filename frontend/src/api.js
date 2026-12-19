@@ -30,7 +30,8 @@ async function getJson(path, params = {}) {
   );
   let res;
   try {
-    res = await fetch(`${API_URL}${path}?${q}`);
+    const qs = q.toString();
+    res = await fetch(`${API_URL}${path}${qs ? `?${qs}` : ""}`);
   } catch {
     throw new Error("Impossible de joindre le serveur. Le backend est-il lancé ?");
   }
@@ -38,9 +39,13 @@ async function getJson(path, params = {}) {
   return res.json();
 }
 
-export const getStats = () => getJson("/stats");
+// "/summary" plutôt que "/stats" : les bloqueurs de pub bloquent les URL en "/stats?"
+export const getStats = () => getJson("/summary");
 export const getHistory = (params) => getJson("/history", params);
 export const getAlerts = (params) => getJson("/alerts", params);
 export async function markAlertRead(id) {
   await fetch(`${API_URL}/alerts/${id}`, { method: "PATCH" });
+}
+export async function markAllAlertsRead() {
+  await fetch(`${API_URL}/alerts/read-all`, { method: "PATCH" });
 }

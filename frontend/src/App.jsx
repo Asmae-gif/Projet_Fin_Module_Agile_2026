@@ -1,24 +1,58 @@
-import { useState } from "react";
-import { predictCsv } from "./api";
-import UploadForm from "./components/UploadForm";
-import ResultsTable from "./components/ResultsTable";
-import AttackChart from "./components/AttackChart";
+import { useEffect, useState } from "react";
+import { getStats, predictCsv } from "./api";
+import ScanPage from "./components/ScanPage";
 import Dashboard from "./components/Dashboard";
 import History from "./components/History";
+import Alerts from "./components/Alerts";
+import { Icon, ProgressBar } from "./components/ui";
+import { ThemeContext } from "./theme";
 import "./App.css";
 
+const NAV = [
+  ["analyse", "Analyse", "upload"],
+  ["dashboard", "Dashboard", "grid"],
+  ["history", "Historique", "clock"],
+  ["alerts", "Alertes", "bell"],
+];
+const TITLES = {
+  analyse: "Analyse de trafic",
+  dashboard: "Tableau de bord",
+  history: "Historique",
+  alerts: "Alertes",
+};
+
 export default function App() {
-  const [view, setView] = useState("analyse");
+  const [view, setViewState] = useState(() => {
+    const h = window.location.hash.slice(1);
+    return TITLES[h] ? h : "analyse";
+  });
+  const setView = (v) => { setViewState(v); window.history.replaceState(null, "", `#${v}`); };
+  const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "dark");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [stats, setStats] = useState(null);
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+
+  const refreshStats = () =>
+    getStats().then((s) => { setStats(s); setOnline(true); }).catch(() => setOnline(false));
+
+  useEffect(() => {
+    refreshStats();
+    const t = setInterval(refreshStats, 10000);
+    return () => clearInterval(t);
+  }, []);
 
   async function handleSubmit(file, threshold) {
-    setLoading(true);
-    setError("");
-    setData(null);
+    setLoading(true); setError(""); setData(null);
     try {
       setData(await predictCsv(file, threshold));
+      refreshStats();
     } catch (e) {
       setError(e.message);
     } finally {
@@ -26,67 +60,62 @@ export default function App() {
     }
   }
 
-  const rate =
-    data && data.analyzed_rows
-      ? ((data.intrusions_detected / data.analyzed_rows) * 100).toFixed(1)
-      : 0;
-
-  const tabStyle = (name) => ({
-    padding: "8px 16px",
-    borderRadius: 8,
-    border: "1px solid #ccc",
-    cursor: "pointer",
-    fontWeight: view === name ? 700 : 400,
-    background: view === name ? "#1976d2" : "#fff",
-    color: view === name ? "#fff" : "#222",
-  });
+  const unread = stats?.unread_alerts ?? 0;
+  const setUnread = (n) => setStats((s) => (s ? { ...s, unread_alerts: n } : s));
+  const top = Object.entries(stats?.by_type || {}).slice(0, 6);
+  const topMax = top.length ? top[0][1] : 1;
 
   return (
-    <div className="container">
-      <div className="header">
-        <div className="logo">🛡️</div>
-        <div>
-          <h1>DeepIDS</h1>
-          <p>Détection d'intrusions réseau par CNN-1D · CICIDS2017</p>
-        </div>
-      </div>
+    <ThemeContext.Provider value={theme}>
+      <div className="shell">
+        <aside className="sidebar">
+          <div className="brand">
+            <div className="brand-logo"><Icon name="shield" size={22} /></div>
+            <div><b>DeepIDS</b><span>CNN-1D · CICIDS2017</span></div>
+          </div>
 
-      <nav style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        <button style={tabStyle("analyse")} onClick={() => setView("analyse")}>Analyse</button>
-        <button style={tabStyle("dashboard")} onClick={() => setView("dashboard")}>Dashboard</button>
-        <button style={tabStyle("history")} onClick={() => setView("history")}>Historique</button>
-      </nav>
+          <nav className="nav">
+            {NAV.map(([k, label, icon]) => (
+              <button key={k} className={view === k ? "active" : ""} onClick={() => setView(k)}>
+                <Icon name={icon} />
+                <span>{label}</span>
+                {k === "alerts" && unread > 0 && <em className="nav-badge">{unread > 999 ? "999+" : unread}</em>}
+              </button>
+            ))}
+          </nav>
 
-      {view === "dashboard" && <Dashboard />}
-      {view === "history" && <History />}
-
-      {view === "analyse" && (
-        <>
-          <UploadForm onSubmit={handleSubmit} loading={loading} />
-
-          {loading && (
-            <div className="loading">
-              <div className="spinner" /> Analyse en cours, patientez...
-            </div>
-          )}
-          {error && <div className="alert-error">❌ {error}</div>}
-
-          {data && (
-            <>
-              <div className="stats">
-                <div className="stat accent"><div className="label">Flux analysés</div><div className="value">{data.analyzed_rows}</div></div>
-                <div className="stat ok"><div className="label">Trafic normal</div><div className="value">{data.normal_detected}</div></div>
-                <div className="stat danger"><div className="label">Attaques détectées</div><div className="value">{data.intrusions_detected}</div></div>
-                <div className="stat"><div className="label">Taux d'attaque</div><div className="value">{rate} %</div></div>
+          <div className="side-card">
+            <h4>Top types d'attaque</h4>
+            {top.length === 0 && <p className="muted small">Aucune donnée</p>}
+            {top.map(([t, n]) => (
+              <div key={t} className="side-row">
+                <span>{t}</span>
+                <ProgressBar value={n / topMax} />
               </div>
+            ))}
+          </div>
+        </aside>
 
-              <AttackChart results={data.predictions} />
-              <ResultsTable results={data.predictions} />
-              <p className="empty">Fichier : {data.filename} · 100 premières lignes affichées.</p>
-            </>
-          )}
-        </>
-      )}
-    </div>
+        <main className="main">
+          <header className="topbar">
+            <div>
+              <h1>{TITLES[view]}</h1>
+              <span className={`api-status ${online ? "up" : "down"}`}>
+                {online ? "API connectée" : "API injoignable : le backend est-il lancé ?"}
+              </span>
+            </div>
+            <div className="theme-switch" role="group" aria-label="Thème">
+              <button className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><Icon name="sun" size={16} /> Clair</button>
+              <button className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}><Icon name="moon" size={16} /> Sombre</button>
+            </div>
+          </header>
+
+          {view === "analyse" && <ScanPage data={data} loading={loading} error={error} onSubmit={handleSubmit} />}
+          {view === "dashboard" && <Dashboard onAlertsChange={setUnread} onOpenAlerts={() => setView("alerts")} />}
+          {view === "history" && <History />}
+          {view === "alerts" && <Alerts onAlertsChange={setUnread} />}
+        </main>
+      </div>
+    </ThemeContext.Provider>
   );
 }

@@ -171,6 +171,12 @@ def get_stats():
             "SELECT severity, COUNT(*) AS n FROM alerts GROUP BY severity").fetchall()
         unread = conn.execute(
             "SELECT COUNT(*) FROM alerts WHERE status = 'new'").fetchone()[0]
+        # une analyse = un lot inséré en une fois (même date, même fichier)
+        recent = conn.execute(
+            "SELECT date, source_file, COUNT(*) AS total, "
+            "SUM(CASE WHEN label = 'ATTACK' THEN 1 ELSE 0 END) AS attacks "
+            "FROM detections GROUP BY date, source_file "
+            "ORDER BY date DESC LIMIT 8").fetchall()
 
     sev = {s: 0 for s in SEVERITIES}
     sev.update({r["severity"]: r["n"] for r in by_sev})
@@ -181,6 +187,7 @@ def get_stats():
         "by_type": {r["t"]: r["n"] for r in by_type},
         "by_severity": sev,
         "unread_alerts": unread,
+        "recent_analyses": [dict(r) for r in reversed(recent)],
     }
 
 

@@ -106,10 +106,15 @@ def predict_csv(file: UploadFile = File(...), threshold: float = 0.5):
     results = predict_batch(numeric_df.values.tolist(), artifacts, threshold)
     save_results(results, file.filename or "upload.csv")
     attacks_count = sum(1 for r in results if r["alert"])
+    by_type = {}
+    for r in results:
+        if r["alert"]:
+            by_type[r["attack_type"]] = by_type.get(r["attack_type"], 0) + 1
     return {
         "filename": file.filename,
         "analyzed_rows": len(results),
         "intrusions_detected": attacks_count,
         "normal_detected": len(results) - attacks_count,
+        "attack_types": by_type,  # répartition sur toutes les lignes, pas seulement les 100 renvoyées
         "predictions": results[:100],
     }

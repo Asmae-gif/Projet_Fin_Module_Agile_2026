@@ -22,6 +22,11 @@ def stats():
     return db.get_stats()
 
 
+@router.get("/summary")  # même contenu que /stats : les bloqueurs de pub bloquent les URL en "/stats?"
+def summary():
+    return db.get_stats()
+
+
 @router.get("/statistics")  # alias pour ne rien casser chez l'équipe
 def statistics():
     return db.get_stats()

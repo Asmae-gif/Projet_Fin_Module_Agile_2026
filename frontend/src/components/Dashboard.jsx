@@ -1,21 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import Chart from "chart.js/auto";
-import { getStats, getAlerts, markAlertRead } from "../api";
+import { useEffect, useState } from "react";
+import { getAlerts, getStats, markAlertRead } from "../api";
+import { DoughnutChart, StackedBarChart } from "./Charts";
 import History from "./History";
+import { Card, Empty, Gauge, Kpi, ProgressBar, SeverityBadge } from "./ui";
+import { cssVar, fmtDate, pct, SERIES, SEVERITY_COLORS } from "../theme";
 
-const COLORS = { CRITICAL: "#d32f2f", HIGH: "#f57c00", MEDIUM: "#fbc02d", LOW: "#1976d2" };
-
-export default function Dashboard() {
+export default function Dashboard({ onAlertsChange, onOpenAlerts }) {
   const [stats, setStats] = useState(null);
   const [alerts, setAlerts] = useState({ items: [], unread: 0 });
   const [error, setError] = useState("");
-  const canvas = useRef(null);
-  const chart = useRef(null);
 
   const load = async () => {
     try {
-      const [s, a] = await Promise.all([getStats(), getAlerts({ limit: 10 })]);
+      const [s, a] = await Promise.all([getStats(), getAlerts({ limit: 6 })]);
       setStats(s); setAlerts(a); setError("");
+      onAlertsChange?.(a.unread);
     } catch (e) { setError(e.message); }
   };
 
@@ -23,61 +22,86 @@ export default function Dashboard() {
     load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!stats || !canvas.current) return;
-    const labels = Object.keys(stats.by_type);
-    const data = Object.values(stats.by_type);
-    if (chart.current) {
-      chart.current.data.labels = labels;
-      chart.current.data.datasets[0].data = data;
-      chart.current.update();
-      return;
-    }
-    chart.current = new Chart(canvas.current, {
-      type: "doughnut",
-      data: { labels, datasets: [{ data }] },
-      options: { plugins: { legend: { position: "bottom" } } },
-    });
-  }, [stats]);
-
-  useEffect(() => () => { chart.current?.destroy(); chart.current = null; }, []);
-
   const read = async (id) => { await markAlertRead(id); load(); };
-  const card = { border: "1px solid #ccc", borderRadius: 8, padding: "12px 20px", minWidth: 120 };
+
+  const s = stats || { total: 0, normal: 0, attacks: 0, by_type: {}, by_severity: {}, recent_analyses: [] };
+  const types = Object.entries(s.by_type);
+  const sevTotal = Object.values(s.by_severity).reduce((a, b) => a + b, 0) || 1;
+  const recent = s.recent_analyses || [];
 
   return (
-    <div>
-      <h2>Dashboard</h2>
-      {error && <p style={{ color: "red" }}>{error}</p>}
+    <div className="page">
+      {error && <div className="error">{error}</div>}
 
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        <div style={card}>Total<br /><b style={{ fontSize: 24 }}>{stats?.total ?? 0}</b></div>
-        <div style={card}>Normaux<br /><b style={{ fontSize: 24 }}>{stats?.normal ?? 0}</b></div>
-        <div style={card}>Attaques<br /><b style={{ fontSize: 24, color: "#d32f2f" }}>{stats?.attacks ?? 0}</b></div>
+      <div className="grid grid-analyse">
+        <Card className="span-2" title="Activité du système"
+          extra={<span className="chip">{recent.length} dernières analyses</span>}>
+          <div className="kpis">
+            <Kpi label="Flux analysés" value={s.total.toLocaleString("fr-FR")} />
+            <Kpi label="Normaux" value={s.normal.toLocaleString("fr-FR")} tone="ok" />
+            <Kpi label="Attaques" value={s.attacks.toLocaleString("fr-FR")} tone="danger" />
+          </div>
+          {recent.length ? (
+            <StackedBarChart
+              labels={recent.map((r) => `${(r.source_file || "").slice(0, 14)} · ${r.date.slice(11, 16)}`)}
+              series={[
+                { label: "Normaux", values: recent.map((r) => r.total - r.attacks), color: cssVar("--ok") || "#22c55e" },
+                { label: "Attaques", values: recent.map((r) => r.attacks), color: cssVar("--danger") || "#f43f5e" },
+              ]} />
+          ) : <Empty>Aucune analyse pour le moment : lancez-en une depuis l'onglet Analyse.</Empty>}
+        </Card>
+
+        <Card title="Taux d'attaque" className="center">
+          <Gauge value={s.total ? s.attacks / s.total : 0} label="du trafic"
+            color={s.total && s.attacks / s.total > 0.5 ? "var(--danger)" : "var(--accent)"} />
+          <button className="unread" onClick={onOpenAlerts}>
+            <b>{alerts.unread}</b> alerte{alerts.unread > 1 ? "s" : ""} non lue{alerts.unread > 1 ? "s" : ""}
+          </button>
+        </Card>
       </div>
 
-      <h3>Répartition des types d'attaque</h3>
-      <div style={{ maxWidth: 360 }}><canvas ref={canvas} /></div>
-      {stats && stats.attacks === 0 && <p>Aucune attaque détectée pour le moment.</p>}
+      <div className="grid grid-3">
+        <Card title="Répartition des types d'attaque">
+          {types.length ? (
+            <DoughnutChart labels={types.map((t) => t[0])} values={types.map((t) => t[1])}
+              colors={SERIES} centerValue={s.attacks} centerLabel="attaques" />
+          ) : <Empty>Aucune attaque détectée pour le moment.</Empty>}
+        </Card>
 
-      <h3>
-        Alertes{" "}
-        <span style={{ background: "#d32f2f", color: "#fff", borderRadius: 10, padding: "2px 8px", fontSize: 14 }}>
-          {alerts.unread}
-        </span>
-      </h3>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {alerts.items.map((a) => (
-          <li key={a.id} style={{ marginBottom: 4, opacity: a.status === "read" ? 0.5 : 1 }}>
-            <b style={{ color: COLORS[a.severity] }}>{a.severity}</b>{" "}
-            {a.date.replace("T", " ")} : {a.attack_type} ({(a.probability * 100).toFixed(0)} %)
-            {a.status === "new" && <button style={{ marginLeft: 8 }} onClick={() => read(a.id)}>Lu</button>}
-          </li>
-        ))}
-        {alerts.items.length === 0 && <li>Aucune alerte.</li>}
-      </ul>
+        <Card title="Sévérité des alertes">
+          <div className="sev-list">
+            {Object.entries(SEVERITY_COLORS).map(([k, color]) => {
+              const n = s.by_severity[k] || 0;
+              return (
+                <div key={k} className="sev-row">
+                  <div className="sev-row-head"><SeverityBadge severity={k} /><span>{n} · {pct(n / sevTotal, 0)}</span></div>
+                  <ProgressBar value={n / sevTotal} color={color} />
+                </div>
+              );
+            })}
+          </div>
+          <p className="muted small">CRITICAL ≥ 95 % · HIGH ≥ 85 % · MEDIUM ≥ 70 % · LOW &lt; 70 %</p>
+        </Card>
+
+        <Card title="Alertes récentes" extra={<button className="link" onClick={onOpenAlerts}>Tout voir</button>}>
+          <ul className="alert-list">
+            {alerts.items.map((a) => (
+              <li key={a.id} className={a.status === "read" ? "is-read" : ""}>
+                <span className="dot" style={{ background: SEVERITY_COLORS[a.severity] }} />
+                <div>
+                  <b>{a.attack_type}</b> <span className="muted">{pct(a.probability, 0)}</span>
+                  <small>{fmtDate(a.date)} · {a.source_file}</small>
+                </div>
+                {a.status === "new" && <button className="btn-ghost" onClick={() => read(a.id)}>Lu</button>}
+              </li>
+            ))}
+            {alerts.items.length === 0 && <Empty>Aucune alerte.</Empty>}
+          </ul>
+        </Card>
+      </div>
 
       <History compact />
     </div>

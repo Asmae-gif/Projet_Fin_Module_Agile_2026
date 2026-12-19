@@ -1,66 +1,81 @@
 import { useEffect, useState } from "react";
-import { getHistory } from "../api";
+import { getHistory, getStats } from "../api";
+import { Pager } from "./ResultsTable";
+import { Card, StatusBadge } from "./ui";
+import { fmtDate, pct } from "../theme";
+
+const EMPTY = { attack_type: "", label: "", date_from: "", date_to: "" };
 
 export default function History({ compact = false }) {
-  const [filters, setFilters] = useState({ attack_type: "", label: "", date_from: "", date_to: "" });
+  const [filters, setFilters] = useState(EMPTY);
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, pages: 1 });
+  const [types, setTypes] = useState([]);
   const [error, setError] = useState("");
 
   const load = (p = page, f = filters) =>
-    getHistory({ ...f, page: p, per_page: compact ? 10 : 15 })
+    getHistory({ ...f, page: p, per_page: compact ? 8 : 15 })
       .then((d) => { setData(d); setError(""); })
       .catch((e) => setError(e.message));
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(page); }, [page]);
+  useEffect(() => {
+    if (!compact) getStats().then((s) => setTypes(Object.keys(s.by_type))).catch(() => {});
+  }, [compact]);
 
   const set = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
-  const submit = (e) => { e.preventDefault(); setPage(1); load(1); };
-  const reset = () => {
-    const empty = { attack_type: "", label: "", date_from: "", date_to: "" };
-    setFilters(empty); setPage(1); load(1, empty);
-  };
+  const apply = (f) => { setFilters(f); if (page === 1) load(1, f); else setPage(1); };
 
   return (
-    <section>
-      <h2>{compact ? "Dernières détections" : "Historique des détections"}</h2>
-      {!compact && (
-        <form onSubmit={submit} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-          <input placeholder="Type d'attaque" value={filters.attack_type} onChange={set("attack_type")} />
-          <select value={filters.label} onChange={set("label")}>
-            <option value="">Tous</option>
-            <option value="NORMAL">NORMAL</option>
-            <option value="ATTACK">ATTACK</option>
-          </select>
-          <input type="date" value={filters.date_from} onChange={set("date_from")} />
-          <input type="date" value={filters.date_to} onChange={set("date_to")} />
-          <button type="submit">Filtrer</button>
-          <button type="button" onClick={reset}>Réinitialiser</button>
-        </form>
-      )}
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr><th>Date</th><th>Étiquette</th><th>Type</th><th>Probabilité</th><th>Fichier</th></tr>
-        </thead>
-        <tbody>
-          {data.items.map((r) => (
-            <tr key={r.id}>
-              <td>{r.date.replace("T", " ")}</td>
-              <td>{r.label}</td>
-              <td>{r.attack_type ?? "-"}</td>
-              <td>{r.probability != null ? (r.probability * 100).toFixed(1) + " %" : "-"}</td>
-              <td>{r.source_file}</td>
-            </tr>
-          ))}
-          {data.items.length === 0 && <tr><td colSpan="5">Aucun résultat</td></tr>}
-        </tbody>
-      </table>
-      <div style={{ marginTop: 8 }}>
-        <button disabled={page <= 1} onClick={() => setPage(page - 1)}>◀</button>
-        <span> Page {page}/{data.pages} ({data.total} résultats) </span>
-        <button disabled={page >= data.pages} onClick={() => setPage(page + 1)}>▶</button>
-      </div>
-    </section>
+    <div className={compact ? "" : "page"}>
+      <Card title={compact ? "Dernières détections" : "Historique des détections"}
+        extra={<span className="chip">{data.total} détections</span>}>
+        {!compact && (
+          <form className="filters" onSubmit={(e) => { e.preventDefault(); apply(filters); }}>
+            <label>Type d'attaque
+              <select value={filters.attack_type} onChange={set("attack_type")}>
+                <option value="">Tous les types</option>
+                {types.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+            <label>Étiquette
+              <select value={filters.label} onChange={set("label")}>
+                <option value="">Toutes</option>
+                <option value="NORMAL">NORMAL</option>
+                <option value="ATTACK">ATTACK</option>
+              </select>
+            </label>
+            <label>Du<input type="date" value={filters.date_from} onChange={set("date_from")} /></label>
+            <label>Au<input type="date" value={filters.date_to} onChange={set("date_to")} /></label>
+            <div className="filters-actions">
+              <button type="submit" className="btn btn-primary">Filtrer</button>
+              <button type="button" className="btn btn-ghost" onClick={() => apply(EMPTY)}>Réinitialiser</button>
+            </div>
+          </form>
+        )}
+        {error && <div className="error">{error}</div>}
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr><th>Date</th><th>Étiquette</th><th>Type</th><th>Proba. attaque</th><th>Fichier source</th></tr>
+            </thead>
+            <tbody>
+              {data.items.map((r) => (
+                <tr key={r.id}>
+                  <td className="muted">{fmtDate(r.date)}</td>
+                  <td><StatusBadge attack={r.label === "ATTACK"} /></td>
+                  <td>{r.attack_type ?? <span className="muted">-</span>}</td>
+                  <td>{pct(r.probability)}</td>
+                  <td className="muted">{r.source_file}</td>
+                </tr>
+              ))}
+              {data.items.length === 0 && <tr><td colSpan="5" className="muted center">Aucun résultat</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} pages={data.pages} total={compact ? undefined : data.total} onChange={setPage} />
+      </Card>
+    </div>
   );
 }
