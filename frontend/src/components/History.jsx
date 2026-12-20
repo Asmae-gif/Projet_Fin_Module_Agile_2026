@@ -58,12 +58,12 @@ export default function History({ compact = false }) {
         <div className="table-wrap">
           <table className="table">
             <thead>
-              <tr><th>Date</th><th>Étiquette</th><th>Type</th><th>Proba. attaque</th><th>Fichier source</th></tr>
+              <tr><th className="col-date">Date</th><th>�%tiquette</th><th>Type</th><th>Proba. attaque</th><th>Fichier source</th></tr>
             </thead>
             <tbody>
               {data.items.map((r) => (
                 <tr key={r.id}>
-                  <td className="muted">{fmtDate(r.date)}</td>
+                  <td className="muted col-date">{fmtDate(r.date)}</td>
                   <td><StatusBadge attack={r.label === "ATTACK"} /></td>
                   <td>{r.attack_type ?? <span className="muted">-</span>}</td>
                   <td>{pct(r.probability)}</td>

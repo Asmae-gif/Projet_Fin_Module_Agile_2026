@@ -48,6 +48,7 @@ export function DoughnutChart({ labels, values, colors, centerValue, centerLabel
     },
     options: {
       cutout: "70%", maintainAspectRatio: false,
+      layout: { padding: 8 },
       plugins: { legend: { display: false } },
     },
     plugins: centerValue != null ? [centerText(centerValue, centerLabel)] : [],

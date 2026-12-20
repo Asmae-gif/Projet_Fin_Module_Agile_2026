@@ -33,8 +33,16 @@ def statistics():
 
 
 @router.get("/alerts")
-def alerts(severity: str | None = None, status: str | None = None, limit: int = 50):
-    return {"items": db.get_alerts(severity or None, limit, status or None),
+def alerts(severity: str | None = None, status: str | None = None,
+           page: int = 1, per_page: int = 50, limit: int | None = None):
+    page = max(1, page)
+    if limit is not None:
+        per_page = limit
+    per_page = min(200, max(1, per_page))
+    items, total = db.get_alerts(severity or None, status=status or None,
+                                 page=page, per_page=per_page)
+    return {"items": items, "total": total, "page": page,
+            "pages": max(1, -(-total // per_page)),
             "unread": db.count_unread_alerts()}
 
 

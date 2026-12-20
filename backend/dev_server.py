@@ -24,8 +24,12 @@ def stats():
 
 
 @app.get("/alerts")
-def alerts(severity: str | None = None, status: str | None = None, limit: int = 50):
-    return {"items": db.get_alerts(severity, limit, status),
+def alerts(severity: str | None = None, status: str | None = None,
+           page: int = 1, per_page: int = 50):
+    per_page = min(200, max(1, per_page))
+    items, total = db.get_alerts(severity, status=status, page=page, per_page=per_page)
+    return {"items": items, "total": total, "page": page,
+            "pages": max(1, -(-total // per_page)),
             "unread": db.count_unread_alerts()}
 
 

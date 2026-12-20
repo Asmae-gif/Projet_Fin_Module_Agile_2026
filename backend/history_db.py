@@ -191,10 +191,10 @@ def get_stats():
     }
 
 
-def get_alerts(severity=None, limit=50, status=None):
-    limit = min(500, max(1, int(limit or 50)))
+def get_alerts(severity=None, limit=50, status=None, page=1, per_page=None):
     q = ("SELECT a.*, d.attack_type, d.probability, d.source_file "
          "FROM alerts a JOIN detections d ON d.id = a.detection_id")
+    count_q = "SELECT COUNT(*) FROM alerts a JOIN detections d ON d.id = a.detection_id"
     where, params = [], []
     if severity:
         where.append("a.severity = ?")
@@ -203,12 +203,22 @@ def get_alerts(severity=None, limit=50, status=None):
         where.append("a.status = ?")
         params.append(status.strip().lower())
     if where:
-        q += " WHERE " + " AND ".join(where)
-    q += " ORDER BY a.date DESC, a.id DESC LIMIT ?"
-    params.append(limit)
+        clause = " WHERE " + " AND ".join(where)
+        q += clause
+        count_q += clause
+
+    q += " ORDER BY a.date DESC, a.id DESC LIMIT ? OFFSET ?"
+    if per_page is None:
+        per_page = limit
+    page = max(1, int(page or 1))
+    per_page = min(200, max(1, int(per_page or 50)))
+    offset = (page - 1) * per_page
+    params_with_page = params + [per_page, offset]
 
     with db() as conn:
-        return [dict(r) for r in conn.execute(q, params).fetchall()]
+        total = conn.execute(count_q, params).fetchone()[0]
+        rows = [dict(r) for r in conn.execute(q, params_with_page).fetchall()]
+    return rows, total
 
 
 def count_unread_alerts():
