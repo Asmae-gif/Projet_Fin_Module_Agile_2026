@@ -253,6 +253,15 @@
 .pager button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .pager button:disabled { opacity: .35; cursor: not-allowed; }
 
+/* RǸcap analyse */
+.analysis-summary { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-start; }
+.summary-item { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
+.summary-item b { font-size: 22px; }
+.summary-types { flex: 1; min-width: 240px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.text-danger { color: var(--danger); }
+.text-ok { color: var(--ok); }
+
 /* ============ Divers ============ */
 .muted { color: var(--muted); }
 .small { font-size: 12px; }

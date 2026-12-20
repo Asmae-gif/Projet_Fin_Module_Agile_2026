@@ -8,6 +8,7 @@ from backend.history_routes import router as history_router
 from backend.model_loader import load_artifacts
 from backend.prediction import predict_batch, predict_flow
 from backend.schemas import BatchFlowsRequest, FlowFeaturesRequest, PredictionResponse
+from backend.history_db import severity_from_proba
 
 artifacts = None
 MAX_ROWS = 5000
@@ -100,21 +101,32 @@ def predict_csv(file: UploadFile = File(...), threshold: float = 0.5):
     if numeric_df.shape[1] != 78:
         raise HTTPException(
             status_code=400,
-            detail=f"Le CSV doit contenir 78 colonnes numériques (trouvé : {numeric_df.shape[1]}).",
+            detail=f"Le CSV doit contenir 78 colonnes numǸriques (trouvǸ : {numeric_df.shape[1]}).",
         )
 
     results = predict_batch(numeric_df.values.tolist(), artifacts, threshold)
     save_results(results, file.filename or "upload.csv")
     attacks_count = sum(1 for r in results if r["alert"])
     by_type = {}
+    max_severity = "NONE"
+    severity_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
     for r in results:
         if r["alert"]:
             by_type[r["attack_type"]] = by_type.get(r["attack_type"], 0) + 1
+            sev = severity_from_proba(r.get("attack_probability", r["confidence"]))
+            if severity_rank.get(sev, 0) > severity_rank.get(max_severity, 0):
+                max_severity = sev
     return {
         "filename": file.filename,
         "analyzed_rows": len(results),
         "intrusions_detected": attacks_count,
         "normal_detected": len(results) - attacks_count,
-        "attack_types": by_type,  # répartition sur toutes les lignes, pas seulement les 100 renvoyées
+        "attack_types": by_type,  # rǸpartition sur toutes les lignes, pas seulement les 100 renvoyǸes
+        "max_severity": max_severity,
+        "summary": {
+            "intrusions_detected": attacks_count,
+            "by_type": by_type,
+            "max_severity": max_severity,
+        },
         "predictions": results[:100],
     }
