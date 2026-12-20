@@ -28,7 +28,7 @@ Ne pas charger de fichiers pickle/joblib non audités.
 - `GET /model/info` — métadonnées du modèle
 - `POST /predict` — prédiction d'un flux (78 features)
 - `POST /predict/batch` — prédiction d'un lot
-- `POST /predict/csv?threshold=0.5` — analyse d'un CSV (max 5000 lignes)
+- `POST /predict/csv?threshold=0.5` — analyse d'un CSV (max 5000 lignes). La réponse inclut un récapitulatif (`summary` / `max_severity`) en plus des champs existants.
 - `GET /history` — historique paginé (filtres: `attack_type`, `label`, `date_from`, `date_to`, `page`, `per_page`)
 - `GET /alerts` — alertes paginées (filtres: `severity`, `status`, `page`, `per_page`)
 - `PATCH /alerts/{id}` / `PATCH /alerts/read-all` — marquage lu
@@ -43,6 +43,7 @@ npm run dev
 ```
 
 L'interface (Vite/React) consomme l'API sur `VITE_API_URL` (par défaut `http://127.0.0.1:8000`).
+Après une analyse CSV, un bandeau récapitule le nombre d'intrusions, la répartition par type et la sévérité maximale.
 
 ## Tests
 
