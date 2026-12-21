@@ -1,35 +1,62 @@
-import pandas as pd
-import io
+﻿import io
+import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, File, HTTPException, UploadFile
+
+import pandas as pd
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
+from backend import auth as auth_service
 from backend import history_db
+from backend.auth_routes import router as auth_router
+from backend.history_db import severity_from_proba
 from backend.history_routes import router as history_router
 from backend.model_loader import load_artifacts
 from backend.prediction import predict_batch, predict_flow
 from backend.schemas import BatchFlowsRequest, FlowFeaturesRequest, PredictionResponse
-from backend.history_db import severity_from_proba
+
+load_dotenv()
 
 artifacts = None
 MAX_ROWS = 5000
 
 
+def _cors_origins():
+    raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    origins = [o.strip() for o in raw.split(",") if o.strip()]
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
+def _docs_enabled():
+    return os.getenv("ENV", "").strip().lower() == "dev"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global artifacts
+    auth_service.validate_security_config()
     history_db.init_db()
     artifacts = load_artifacts()
     yield
 
 
-app = FastAPI(title="DeepIDS — API CNN-1D CICIDS2017", lifespan=lifespan)
+app = FastAPI(
+    title="DeepIDS — API CNN-1D CICIDS2017",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled() else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _docs_enabled() else None,
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+app.include_router(auth_router)
 app.include_router(history_router)
 
 
@@ -47,13 +74,14 @@ def save_results(results, source):
     ]
     history_db.insert_many(rows, source)
 
+
 @app.get("/health")
 def health():
     return {"status": "ok", "models_loaded": artifacts is not None}
 
 
 @app.get("/model/info")
-def model_info():
+def model_info(_user: dict = Depends(auth_service.get_current_user)):
     _, label_encoder, _, _ = artifacts
     attacks = [str(c).replace("\ufffd", "-") for c in label_encoder.classes_]
     return {
@@ -66,7 +94,7 @@ def model_info():
 
 
 @app.post("/predict", response_model=PredictionResponse)
-def predict_single(payload: FlowFeaturesRequest):
+def predict_single(payload: FlowFeaturesRequest, _user: dict = Depends(auth_service.get_current_user)):
     try:
         res = predict_flow(payload.features, artifacts, payload.threshold)
         save_results([res], "api:/predict")
@@ -76,7 +104,7 @@ def predict_single(payload: FlowFeaturesRequest):
 
 
 @app.post("/predict/batch", response_model=list[PredictionResponse])
-def predict_multiple(payload: BatchFlowsRequest):
+def predict_multiple(payload: BatchFlowsRequest, _user: dict = Depends(auth_service.get_current_user)):
     try:
         results = predict_batch(payload.flows, artifacts, payload.threshold)
         save_results(results, "api:/predict/batch")
@@ -86,7 +114,11 @@ def predict_multiple(payload: BatchFlowsRequest):
 
 
 @app.post("/predict/csv")
-def predict_csv(file: UploadFile = File(...), threshold: float = 0.5):
+def predict_csv(
+    file: UploadFile = File(...),
+    threshold: float = 0.5,
+    _user: dict = Depends(auth_service.get_current_user),
+):
     content = file.file.read()
     df = pd.read_csv(io.BytesIO(content), nrows=MAX_ROWS + 1)
     if len(df) > MAX_ROWS:
@@ -101,7 +133,7 @@ def predict_csv(file: UploadFile = File(...), threshold: float = 0.5):
     if numeric_df.shape[1] != 78:
         raise HTTPException(
             status_code=400,
-            detail=f"Le CSV doit contenir 78 colonnes numǸriques (trouvǸ : {numeric_df.shape[1]}).",
+            detail=f"Le CSV doit contenir 78 colonnes numériques (trouvé : {numeric_df.shape[1]}).",
         )
 
     results = predict_batch(numeric_df.values.tolist(), artifacts, threshold)
@@ -121,7 +153,7 @@ def predict_csv(file: UploadFile = File(...), threshold: float = 0.5):
         "analyzed_rows": len(results),
         "intrusions_detected": attacks_count,
         "normal_detected": len(results) - attacks_count,
-        "attack_types": by_type,  # rǸpartition sur toutes les lignes, pas seulement les 100 renvoyǸes
+        "attack_types": by_type,
         "max_severity": max_severity,
         "summary": {
             "intrusions_detected": attacks_count,

@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+﻿from fastapi import APIRouter, Depends
 from backend import history_db as db
+from backend import auth as auth_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(auth_service.get_current_user)])
 
 
 @router.get("/history")
