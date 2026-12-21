@@ -18,21 +18,47 @@ py -3.11 -m venv .venv
 Connexion Internet nécessaire pour télécharger les poids. Aucun poids n'est inclus dans le dépôt.
 Ne pas charger de fichiers pickle/joblib non audités.
 
+## Configuration (.env)
+
+Copier `.env.example` en `.env` et renseigner les valeurs :
+
+- `JWT_SECRET` (obligatoire) : secret long/aléatoire d'au moins 32 caractères. Le serveur refuse de démarrer s'il est absent ou trop court (aucune valeur de repli).
+- `CORS_ORIGINS` : origines front autorisées, séparées par des virgules (défaut : `http://localhost:5173,http://127.0.0.1:5173`).
+- `ENV` : mettre `dev` pour exposer `/docs` et `/openapi.json` ; laisser vide sinon.
+
+Le fichier `.env` ne doit pas être committé.
+
+## Authentification
+
+- `POST /auth/login` : renvoie un JWT (HS256, durée 60 min). Tous les autres endpoints sont protégés sauf `GET /health` et `POST /auth/login`.
+- Les permissions sont lues dans la base à chaque requête (le champ `is_admin` du jeton n'est pas utilisé comme source de vérité).
+- Limitation login : 5 tentatives par minute et par IP (limiteur en mémoire, par processus). Message d'erreur générique en cas d'échec (utilisateur inconnu / mot de passe faux).
+
+Créer un utilisateur (mot de passe saisi en masqué, 12 caractères minimum) :
+
+```powershell
+.venv\Scripts\python.exe scripts/create_user.py --username <nom> [--admin]
+```
+
+Aucun compte ni mot de passe par défaut dans le dépôt.
+
 ## Lancer l'API
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn backend.main:app --reload
 ```
 
-- `GET /health` — état de l'API/modèle
-- `GET /model/info` — métadonnées du modèle
-- `POST /predict` — prédiction d'un flux (78 features)
-- `POST /predict/batch` — prédiction d'un lot
-- `POST /predict/csv?threshold=0.5` — analyse d'un CSV (max 5000 lignes). La réponse inclut un récapitulatif (`summary` / `max_severity`) en plus des champs existants.
-- `GET /history` — historique paginé (filtres: `attack_type`, `label`, `date_from`, `date_to`, `page`, `per_page`)
-- `GET /alerts` — alertes paginées (filtres: `severity`, `status`, `page`, `per_page`)
-- `PATCH /alerts/{id}` / `PATCH /alerts/read-all` — marquage lu
-- `GET /statistics` (alias `/stats`, `/summary`) — statistiques globales
+- `GET /health` — état de l'API/modèle (public)
+- `POST /auth/login` — connexion (public)
+- `GET /auth/me` — utilisateur courant (auth)
+- `GET /model/info` — métadonnées du modèle (auth)
+- `POST /predict` — prédiction d'un flux (78 features) (auth)
+- `POST /predict/batch` — prédiction d'un lot (auth)
+- `POST /predict/csv?threshold=0.5` — analyse d'un CSV (max 5000 lignes). Réponse inclut un récapitulatif (`summary` / `max_severity`) en plus des champs existants. (auth)
+- `GET /history` — historique paginé (filtres: `attack_type`, `label`, `date_from`, `date_to`, `page`, `per_page`) (auth)
+- `GET /alerts` — alertes paginées (filtres: `severity`, `status`, `page`, `per_page`) (auth)
+- `PATCH /alerts/{id}` / `PATCH /alerts/read-all` — marquage lu (auth)
+- `GET /statistics` (alias `/stats`, `/summary`) — statistiques globales (auth)
 
 ## Frontend
 
@@ -43,7 +69,9 @@ npm run dev
 ```
 
 L'interface (Vite/React) consomme l'API sur `VITE_API_URL` (par défaut `http://127.0.0.1:8000`).
-Après une analyse CSV, un bandeau récapitule le nombre d'intrusions, la répartition par type et la sévérité maximale.
+Page de connexion, routes protégées, déconnexion, redirection automatique vers le login sur 401.
+
+Note sécurité : le jeton est stocké en `sessionStorage` (effacé à la fermeture de l'onglet) pour limiter la persistance ; cela reste exposé en cas de XSS. Les en-têtes CORS sont restreints (`Authorization`, `Content-Type`) et les origines/méthodes sont explicites.
 
 ## Tests
 
@@ -54,4 +82,5 @@ Après une analyse CSV, un bandeau récapitule le nombre d'intrusions, la répar
 ## Notes
 
 - `models/` contient les artefacts locaux du modèle (non versionnés).
-- Les bases SQLite locales (`*.db`) ne doivent pas être committées.
+- Les bases SQLite locales (`*.db`) et `.env` ne doivent pas être committées.
+- La remise à zéro (fonctionnalité suivante) ne devra vider que les détections/alertes, jamais la table `users`.
