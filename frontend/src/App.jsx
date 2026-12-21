@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { clearToken, getMe, getStats, predictCsv } from "./api";
+import { clearToken, getMe, getStats, predictCsv, resetData } from "./api";
 import ScanPage from "./components/ScanPage";
 import Dashboard from "./components/Dashboard";
 import History from "./components/History";
@@ -36,6 +36,7 @@ export default function App() {
   const [online, setOnline] = useState(true);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -86,6 +87,25 @@ export default function App() {
     setData(null);
     setStats(null);
     setError("");
+  }
+
+  async function handleResetData() {
+    const ok = window.confirm(
+      "Remettre à zéro les données ?\n\nToutes les détections et alertes seront supprimées. Les comptes utilisateurs seront conservés."
+    );
+    if (!ok) return;
+    setResetting(true);
+    try {
+      await resetData();
+      setData(null);
+      await refreshStats();
+      setError("");
+      window.alert("Données remises à zéro (détections et alertes supprimées).");
+    } catch (e) {
+      setError(e.message || "Erreur lors de la remise à zéro.");
+    } finally {
+      setResetting(false);
+    }
   }
 
   if (!authReady) {
@@ -146,6 +166,16 @@ export default function App() {
               </div>
             ))}
           </div>
+
+          {user.is_admin && (
+            <div className="side-card side-admin">
+              <h4>Administration</h4>
+              <p className="muted small">Supprime les détections et alertes. Les comptes utilisateurs sont conservés.</p>
+              <button className="btn-danger" onClick={handleResetData} disabled={resetting}>
+                {resetting ? "Remise à zéro..." : "Remettre les données à zéro"}
+              </button>
+            </div>
+          )}
 
           <div className="side-user">
             <div className="side-user-info">

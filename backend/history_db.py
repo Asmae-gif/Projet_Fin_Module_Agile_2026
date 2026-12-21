@@ -274,3 +274,17 @@ def create_user(username: str, password_hash: str, is_admin: bool = False):
             (username, password_hash, 1 if is_admin else 0, _now()),
         )
         return cur.lastrowid
+def reset_detections_and_alerts():
+    """Supprime uniquement les d?tections et alertes. Ne touche jamais aux users."""
+    with db() as conn:
+        alerts_deleted = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
+        detections_deleted = conn.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
+        conn.execute("DELETE FROM alerts")
+        conn.execute("DELETE FROM detections")
+        # Reset sqlite sequences for these tables only (if present).
+        try:
+            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('alerts', 'detections')")
+        except Exception:
+            # sqlite_sequence may not exist yet on a fresh DB.
+            pass
+    return {"deleted_alerts": alerts_deleted, "deleted_detections": detections_deleted}
