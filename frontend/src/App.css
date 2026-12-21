@@ -292,3 +292,17 @@
   .grid-analyse, .grid-3 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: 1fr 1fr 1fr; }
 }
+/* Login */
+.login-page-wrap { min-height: 100vh; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.login-topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.login-page { flex: 1; display: grid; place-items: center; padding: 20px; }
+.login-card { width: min(440px, 100%); }
+.login-form { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.login-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.login-form input {
+  padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); outline: none;
+}
+.login-form input:focus { border-color: var(--accent); }
+.side-user { margin-top: 10px; padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.side-user-info b { display: block; font-size: 14px; }
