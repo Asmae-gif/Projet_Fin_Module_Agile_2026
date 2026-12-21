@@ -9,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from backend import auth as auth_service
 from backend import history_db
 
 
@@ -23,6 +24,14 @@ def temp_db(monkeypatch):
         os.remove(path)
     except FileNotFoundError:
         pass
+
+
+@pytest.fixture()
+def headers(temp_db):
+    pwd = auth_service.hash_password("TestPassword123!")
+    uid = history_db.create_user("tester", pwd, is_admin=False)
+    token = auth_service.create_access_token(uid)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def seed_alerts(n=25):
@@ -55,7 +64,7 @@ def test_get_alerts_filter_status(temp_db):
     assert total_read == 1
 
 
-def test_alerts_endpoint_shape(temp_db):
+def test_alerts_endpoint_shape(temp_db, headers):
     # build a tiny app with the real router
     from backend.history_routes import router
     app = FastAPI()
@@ -64,7 +73,7 @@ def test_alerts_endpoint_shape(temp_db):
 
     # seed
     seed_alerts(12)
-    r = client.get("/alerts", params={"page": 1, "per_page": 5})
+    r = client.get("/alerts", params={"page": 1, "per_page": 5}, headers=headers)
     assert r.status_code == 200
     body = r.json()
     assert set(body.keys()) == {"items", "total", "page", "pages", "unread"}

@@ -13,12 +13,13 @@ def client():
         yield c
 
 
-def post_csv(client, name, **params):
+def post_csv(client, name, headers, **params):
     with open(os.path.join(DATA, name), "rb") as f:
         return client.post(
             "/predict/csv",
             files={"file": (name, f, "text/csv")},
             params=params,
+            headers=headers,
         )
 
 
@@ -30,8 +31,8 @@ def test_health(client):
     assert body["models_loaded"] is True
 
 
-def test_csv_petit_valide(client):
-    r = post_csv(client, "demo_petit.csv")
+def test_csv_petit_valide(client, auth_headers):
+    r = post_csv(client, "demo_petit.csv", auth_headers)
     assert r.status_code == 200
     d = r.json()
     for key in ("filename", "analyzed_rows", "intrusions_detected",
@@ -40,32 +41,32 @@ def test_csv_petit_valide(client):
     assert d["analyzed_rows"] == 15
 
 
-def test_csv_mixte_valide(client):
-    r = post_csv(client, "demo_mixte_sans_label.csv")
+def test_csv_mixte_valide(client, auth_headers):
+    r = post_csv(client, "demo_mixte_sans_label.csv", auth_headers)
     assert r.status_code == 200
     assert r.json()["analyzed_rows"] == 532
 
 
-def test_total_egal_normaux_plus_attaques(client):
-    d = post_csv(client, "demo_mixte_sans_label.csv").json()
+def test_total_egal_normaux_plus_attaques(client, auth_headers):
+    d = post_csv(client, "demo_mixte_sans_label.csv", auth_headers).json()
     assert d["intrusions_detected"] + d["normal_detected"] == d["analyzed_rows"]
 
 
-def test_predictions_limitees_a_100(client):
-    d = post_csv(client, "demo_mixte_sans_label.csv").json()
+def test_predictions_limitees_a_100(client, auth_headers):
+    d = post_csv(client, "demo_mixte_sans_label.csv", auth_headers).json()
     assert len(d["predictions"]) <= 100
 
 
-def test_predictions_coherentes_avec_compteurs(client):
-    d = post_csv(client, "demo_petit.csv").json()
+def test_predictions_coherentes_avec_compteurs(client, auth_headers):
+    d = post_csv(client, "demo_petit.csv", auth_headers).json()
     preds = d["predictions"]
     assert len(preds) == d["analyzed_rows"]
     assert sum(p["status"] == "ATTACK" for p in preds) == d["intrusions_detected"]
     assert sum(p["status"] == "BENIGN" for p in preds) == d["normal_detected"]
 
 
-def test_format_de_chaque_prediction(client):
-    d = post_csv(client, "demo_petit.csv").json()
+def test_format_de_chaque_prediction(client, auth_headers):
+    d = post_csv(client, "demo_petit.csv", auth_headers).json()
     for p in d["predictions"]:
         assert set(p) >= {"status", "attack_type", "confidence", "alert"}
         assert p["status"] in ("ATTACK", "BENIGN")
@@ -75,22 +76,22 @@ def test_format_de_chaque_prediction(client):
 
 
 @pytest.mark.parametrize("seuil", [0.3, 0.5, 0.9])
-def test_seuils_acceptes(client, seuil):
-    assert post_csv(client, "demo_petit.csv", threshold=seuil).status_code == 200
+def test_seuils_acceptes(client, auth_headers, seuil):
+    assert post_csv(client, "demo_petit.csv", auth_headers, threshold=seuil).status_code == 200
 
 
-def test_csv_invalide_colonnes_manquantes(client):
-    assert post_csv(client, "demo_invalide.csv").status_code == 400
+def test_csv_invalide_colonnes_manquantes(client, auth_headers):
+    assert post_csv(client, "demo_invalide.csv", auth_headers).status_code == 400
 
 
-def test_csv_trop_gros(client):
-    assert post_csv(client, "demo_trop_gros.csv").status_code == 413
+def test_csv_trop_gros(client, auth_headers):
+    assert post_csv(client, "demo_trop_gros.csv", auth_headers).status_code == 413
 
 
 @pytest.mark.xfail(reason="Bug backend : CSV vide donne EmptyDataError au lieu de 400")
-def test_fichier_vide(client):
-    assert post_csv(client, "vide.csv").status_code in (400, 422)
+def test_fichier_vide(client, auth_headers):
+    assert post_csv(client, "vide.csv", auth_headers).status_code in (400, 422)
 
 
-def test_fichier_non_csv(client):
-    assert post_csv(client, "pas_un_csv.txt").status_code in (400, 422)
+def test_fichier_non_csv(client, auth_headers):
+    assert post_csv(client, "pas_un_csv.txt", auth_headers).status_code in (400, 422)
