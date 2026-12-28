@@ -15,4 +15,5 @@ class PredictionResponse(BaseModel):
     status: str          # "BENIGN" ou "ATTACK"
     attack_type: str     # "BENIGN" ou nom de l'attaque (ex: "DDoS")
     confidence: float
+    attack_probability: float | None = None  # proba binaire d'attaque (sert à la sévérité)
     alert: bool
