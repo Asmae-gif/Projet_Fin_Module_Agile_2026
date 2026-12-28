@@ -122,7 +122,10 @@ def predict_csv(
     _user: dict = Depends(auth_service.get_current_user),
 ):
     content = file.file.read()
-    df = pd.read_csv(io.BytesIO(content), nrows=MAX_ROWS + 1)
+    try:
+        df = pd.read_csv(io.BytesIO(content), nrows=MAX_ROWS + 1)
+    except pd.errors.EmptyDataError as exc:
+        raise HTTPException(status_code=400, detail="Le fichier CSV est vide.") from exc
     if len(df) > MAX_ROWS:
         raise HTTPException(
             status_code=413,

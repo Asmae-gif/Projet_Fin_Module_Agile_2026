@@ -88,9 +88,10 @@ def test_csv_trop_gros(client, auth_headers):
     assert post_csv(client, "demo_trop_gros.csv", auth_headers).status_code == 413
 
 
-@pytest.mark.xfail(reason="Bug backend : CSV vide donne EmptyDataError au lieu de 400")
 def test_fichier_vide(client, auth_headers):
-    assert post_csv(client, "vide.csv", auth_headers).status_code in (400, 422)
+    r = post_csv(client, "vide.csv", auth_headers)
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Le fichier CSV est vide."
 
 
 def test_fichier_non_csv(client, auth_headers):
