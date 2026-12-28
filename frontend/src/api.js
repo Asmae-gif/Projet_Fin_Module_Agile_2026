@@ -106,3 +106,6 @@ export async function markAlertRead(id) {
 export async function markAllAlertsRead() {
   await request(`/alerts/read-all`, { method: "PATCH" });
 }
+export async function resetData() {
+  return request(`/admin/reset-data`, { method: "POST" });
+}

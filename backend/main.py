@@ -12,6 +12,7 @@ from backend import history_db
 from backend.auth_routes import router as auth_router
 from backend.history_db import severity_from_proba
 from backend.history_routes import router as history_router
+from backend.admin_routes import router as admin_router
 from backend.model_loader import load_artifacts
 from backend.prediction import predict_batch, predict_flow
 from backend.schemas import BatchFlowsRequest, FlowFeaturesRequest, PredictionResponse
@@ -58,6 +59,7 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(history_router)
+app.include_router(admin_router)
 
 
 def save_results(results, source):
