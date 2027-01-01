@@ -15,3 +15,7 @@ node_modules/
 venv/
 __pycache__/
 backend/data/*.db*
+
+.env
+.env.*
+!.env.example
